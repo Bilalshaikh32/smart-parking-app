@@ -1,6 +1,6 @@
 # Smart Parking System — Flutter Android App
 
-A production Android app that talks directly to an Arduino Uno over
+An Android prototype designed to talk directly to an Arduino Uno over
 **Bluetooth Classic SPP (HC-05/HC-06)** — no internet, no cloud, no BLE,
 no Firebase. The Arduino is the single source of truth for every parking
 slot; the app only ever displays what the Arduino tells it.
@@ -9,11 +9,11 @@ slot; the app only ever displays what the Arduino tells it.
 
 ## 1. Requirements
 
-- Flutter **3.24.x** (stable channel) — check with `flutter --version`
+- Flutter **3.44.9** stable (Dart 3.12.2) is the reproducible toolchain for the app checks. Verify with `flutter --version`. The checked-in dependency lockfile requires Dart 3.10 or newer.
 - Android Studio or VS Code with the Flutter/Dart plugins
-- An Android phone (or emulator with a virtual serial port) running
-  Android 6.0 (API 23) or newer
-- A paired HC-05 or HC-06 module
+- For APK builds: Android SDK, Java 17 or compatible JDK, and the SDK/NDK requested by Flutter and Gradle. Check with `flutter doctor -v` and accept Android licenses.
+- A Bluetooth Classic-capable physical Android phone and a paired HC-05 for hardware integration testing. An emulator may display the UI but is not evidence of working HC-05 connectivity.
+- Run the Flutter commands below from `smart_parking_app/`.
 
 ## 2. Install dependencies
 
@@ -58,11 +58,7 @@ flutter build apk --release
 
 Output: `build/app/outputs/flutter-apk/app-release.apk`
 
-> **This sandbox could not run these commands itself** (no network access
-> to Flutter's package/engine servers from this environment) — see
-> `BUILD_REPORT.md` for exactly what was and wasn't verified, and how to
-> get a real compiled APK via the included GitHub Actions workflow if you
-> don't want to install Flutter locally.
+> The current release configuration uses a debug signing key. This output, when produced, is for evaluation, not distribution. See [verification results](BUILD_REPORT.md) before treating the APK as built or tested.
 
 ---
 
@@ -91,8 +87,18 @@ Slot confirmation: occupied after 1s continuous detection; available only
 after 5s continuous clear (prevents flicker when a car briefly blocks a
 sensor while parking).
 
-The canonical firmware is `arduino/smart_parking_arduino.ino` — flash this
-exact file; the app's parser is written against it byte-for-byte.
+The canonical firmware is [`arduino/smart_parking_arduino.ino`](arduino/smart_parking_arduino.ino).
+For Arduino IDE, place a copy at
+`smart_parking_arduino/smart_parking_arduino.ino` so the folder and sketch
+names match. Install the Arduino AVR Boards core and the `Servo` and
+`LiquidCrystal_I2C` libraries (use a variant with `init()` and
+`backlight()`). Select **Arduino Uno** and the board's USB port, then
+**Verify** before **Upload**. The USB Serial Monitor uses 9600 baud.
+
+Use a common ground, a voltage divider from Uno D11 to HC-05 RX, and a
+suitable separate servo supply if the bench setup needs it. Start with a
+model gate or unloaded servo. The firmware reports the commanded gate
+position; it does not measure the physical position or detect obstructions.
 
 ---
 
@@ -108,8 +114,10 @@ only processes complete lines — see `lib/services/parking_protocol_parser.dart
 |---|---|
 | `S1:0,S2:1,S3:0,S4:1` | Slot status. `0`=available, `1`=occupied. Any order, any subset. |
 | `G:1` / `G:0` | Gate opening-or-open / closing-or-closed |
-| `L1:<text>` | LCD row 1 (verbatim) |
-| `L2:<text>` | LCD row 2 (verbatim) |
+| `GATE:OPEN` / `GATE:CLOSED` | Alternate gate-state message |
+| `AVAILABLE:<n>` / `OCCUPIED:<n>` | Reported counts |
+| `LIGHT:<GREEN\|YELLOW\|RED>` | Reported traffic-light state |
+| `L1:<text>` / `L2:<text>` | Normal status lines; not a live copy of temporary LCD messages |
 | `E:ENTRY_DENIED` | Car tried to enter, parking full |
 | `E:MANUAL_OPEN` / `E:MANUAL_CLOSE` | Gate moved via app command |
 | `E:SLOTn_OCCUPIED` / `E:SLOTn_AVAILABLE` | Slot n confirmed |
@@ -123,7 +131,7 @@ only processes complete lines — see `lib/services/parking_protocol_parser.dart
 | `STATUS\n` | Ask for a full status re-broadcast (sent automatically right after connecting) |
 | `PING\n` | Connectivity test, expects `PONG` back |
 | `OPEN\n` | Open gate (confirmation dialog shown before sending) |
-| `CLOSE\n` | Close gate |
+| `CLOSE\n` | Request closure; this is not an emergency stop and cannot interrupt the sketch's blocking gate delay |
 
 The gate UI never flips to "Open"/"Closed" just because a button was
 tapped — it shows **"Command sent..."** and waits for a real `G:` line or
@@ -177,41 +185,19 @@ never talks to the Bluetooth plugin directly.
 | `provider` | State management |
 | `permission_handler` | Android 12+ runtime Bluetooth permissions |
 | `shared_preferences` | Remembers last-connected device address only |
-| `google_fonts` | Space Grotesk / JetBrains Mono / Inter |
 | `flutter_animate` | Lightweight fade/scale transitions |
 | `cupertino_icons` | Icon set |
 
-## 11. Testing
+## 11. QA checklist
 
-```bash
-flutter test
-```
+| Layer | Check | Expected result |
+| --- | --- | --- |
+| Automated app logic | `flutter test` | Serial chunks reconstruct into lines; malformed packets are handled; slot and gate state update from parsed messages. No physical Bluetooth is used. |
+| Android app build | `flutter build apk --debug`, then install on a test phone | Build and install succeed before hardware tests begin. |
+| Firmware and simulated inputs | Verify the sketch for Uno, then exercise four slot inputs | A stable detection marks the slot occupied after about 1 second; a stable clear frees it after about 5 seconds. No simulator result is claimed here. |
+| Physical integration | Pair HC-05, grant permission, connect, and issue `PING` and `STATUS` | Diagnostics receives `PONG` and a snapshot; compare the app's counts with all four sensor inputs. |
+| Physical integration | Test entry with free and full lots, exit, `OPEN` and disconnect | Entry is denied when full; exit opens the model gate; command status comes from firmware; disconnection resets app state. |
 
-`test/parking_protocol_parser_test.dart` — buffered-chunk reconstruction,
-`\n`/`\r\n`/bare `\r` handling, multi-message chunks, malformed/duplicate/
-missing slot tokens, gate/LCD/event/PONG parsing, unknown input safety.
-
-`test/parking_controller_test.dart` — checking-state still counts as
-occupied, malformed packets preserve previous state, gate UI only confirms
-from a real Arduino message (never from the button tap itself), unknown
-events never throw, reconnect never shows stale data as live.
-
-A full widget-test suite (pumping the dashboard through every connection/
-slot/gate state) was intentionally not included to keep this deliverable
-focused — the parser and controller tests cover 100% of the *data
-correctness* rules in the spec, which is where a wiring bug would actually
-hide.
-
-## 12. Troubleshooting
-
-| Symptom | Likely cause |
-|---|---|
-| `flutter pub get` fails with a version-solving error mentioning an SDK constraint | You're on an old copy of this project using `flutter_bluetooth_serial` directly — make sure `pubspec.yaml` says `flutter_bluetooth_serial_plus` (this was fixed; see `BUILD_REPORT.md`) |
-| Gradle build fails with "Namespace not specified" | Same root cause as above — confirm the fork is in use and `android/build.gradle.kts` still has the namespace-patch `subprojects` block |
-| No paired devices in the picker | HC-05 not paired yet — pair it in Android Bluetooth Settings first |
-| "Could not connect" | Another app (e.g. a Bluetooth terminal) already holds the HC-05 serial port — close it and retry |
-| Connects but no data ever arrives | Arduino not powered, or TX/RX swapped, or baud rate isn't 9600 |
-| Slots stuck on "UNKNOWN" | No `S1:...` packet received yet — check Arduino is sending `sendCompleteStatus()` and that STATUS was requested |
-| "Data may be stale" banner | No valid packet in the last 8 seconds — check Arduino power/range |
-| Gate stuck on "Command sent..." | Arduino never replied with `G:` — check wiring/power, or servo is jammed |
-| Permission denied every time | Tap **Open Settings** in the permission dialog and enable Nearby Devices manually |
+Capture serial logs, device/Android versions, and pass/fail outcomes when
+running the manual checks. Emulated packets and a successful build do not
+verify wiring, motion, or Bluetooth range.
