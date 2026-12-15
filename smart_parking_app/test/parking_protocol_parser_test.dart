@@ -89,6 +89,21 @@ void main() {
       expect(msg.occupied, {1: false, 4: true});
     });
 
+    test('malformed first slot prefix does not discard later valid slots', () {
+      final msg = ParkingProtocolParser.parseLine('SX:1,S2:0,S4:1')
+          as SlotStatusMessage;
+      expect(msg.occupied, {2: false, 4: true});
+    });
+
+    test('out-of-range and oversized slot IDs do not update parking state', () {
+      final msg = ParkingProtocolParser.parseLine(
+        'S0:1,S5:0,S9999999999999999999999999:1,S3:1',
+      ) as SlotStatusMessage;
+      expect(msg.occupied, {3: true});
+      expect(ParkingProtocolParser.parseLine('S5:1'), isA<UnknownMessage>());
+      expect(ParkingProtocolParser.parseLine('NOTE,S2:1'), isA<UnknownMessage>());
+    });
+
     test('completely malformed slot packet returns UnknownMessage (no crash)', () {
       expect(ParkingProtocolParser.parseLine('S1:X,S2:Y'), isA<UnknownMessage>());
     });

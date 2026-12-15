@@ -1,31 +1,30 @@
-# Smart Parking App
+# Smart Parking System
 
-A professional Smart Parking System repository built around an Arduino Uno + HC-05 Bluetooth module and a Flutter Android dashboard.
+An Arduino Uno parking-lot prototype with a Flutter dashboard for Android.
+The sketch reads four bay sensors and controls a model gate, LCD, and
+traffic lights. The app receives updates over Bluetooth Classic SPP
+(HC-05) and can request status or send gate commands. No cloud service is
+required. This is not a production parking controller or a safety-rated gate.
 
-This repo contains:
+| Start here | What you'll find |
+| --- | --- |
+| [Flutter app and wiring](smart_parking_app/README.md) | Setup, hardware pinout, serial protocol, and manual QA |
+| [Arduino sketch](smart_parking_app/arduino/smart_parking_arduino.ino) | Slot debounce, vehicle sensors, model gate logic, and protocol |
+| [Verification report](smart_parking_app/BUILD_REPORT.md) | What was tested and what still requires Android tooling or physical hardware |
+| [GitHub Actions](https://github.com/Bilalshaikh32/smart-parking-app/actions) | Latest CI status and any artifacts from successful builds |
 
-- `smart_parking_app/`: Flutter Android app source and tests
-- `smart_parking_app/arduino/`: Arduino firmware for the smart parking hardware
-- `smart_parking_app/README.md`: detailed app-specific setup, wiring, and protocol documentation
+## Run the app checks
 
-## What this project includes
+From a clone:
 
-- real-time slot monitoring for 4 parking slots
-- entry/exit sensors with servo gate control
-- traffic light indicator support
-- HC-05 Bluetooth Classic communication
-- LCD status display
-- Flutter dashboard with live slot status, gate control, and Bluetooth diagnostics
+```sh
+cd smart_parking_app
+flutter --version
+flutter pub get
+flutter analyze
+flutter test
+```
 
-## Recommended next steps
-
-1. Open `smart_parking_app/README.md` for app-specific setup and wiring details.
-2. Use `flutter pub get` inside `smart_parking_app/` to install dependencies.
-3. Flash the Arduino firmware from `smart_parking_app/arduino/smart_parking_arduino.ino`.
-4. Build and test the Flutter app with `flutter run` or `flutter build apk --release`.
-
-## Notes
-
-- The repo now excludes local build output and SDK folders via `.gitignore`.
-- The important source files are in `smart_parking_app/`.
-- If you want, I can also create a `LICENSE` file and add a GitHub release workflow next.
+See the [setup guide](smart_parking_app/README.md#1-requirements) for the Flutter
+version, Android SDK, and hardware requirements. The tracked source is under
+`smart_parking_app/`; the root ZIP is not used by these commands.

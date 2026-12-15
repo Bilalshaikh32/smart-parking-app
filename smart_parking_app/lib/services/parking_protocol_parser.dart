@@ -172,14 +172,15 @@ class ParkingProtocolParser {
 
     // Slot status packet: one or more comma-separated "S<n>:<0|1>" tokens.
     // Order-independent, tolerant of malformed individual tokens.
-    if (RegExp(r'^S\d+:').hasMatch(line)) {
+    if (line.startsWith('S')) {
       final tokens = line.split(',');
       final Map<int, bool> parsed = {};
 
       for (final token in tokens) {
         final match = _slotToken.firstMatch(token.trim());
         if (match == null) continue; // skip invalid token, keep the rest
-        final id = int.parse(match.group(1)!);
+        final id = int.tryParse(match.group(1)!);
+        if (id == null || id < 1 || id > kTotalSlots) continue;
         parsed[id] = match.group(2) == '1';
       }
 

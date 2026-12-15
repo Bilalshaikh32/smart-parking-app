@@ -3,6 +3,8 @@ name: Build & Test Smart Parking App
 on:
   push:
     branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
@@ -11,9 +13,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.0'
+          flutter-version: '3.44.9'
           channel: 'stable'
 
       - name: Install dependencies
@@ -28,12 +35,17 @@ jobs:
       - name: Build release APK
         run: cd smart_parking_app && flutter build apk --release
 
+      - name: Build debug APK
+        run: cd smart_parking_app && flutter build apk --debug
+
       - uses: actions/upload-artifact@v4
         with:
           name: smart-parking-release-apk
+          if-no-files-found: error
           path: smart_parking_app/build/app/outputs/flutter-apk/app-release.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: smart-parking-debug-apk
+          if-no-files-found: error
           path: smart_parking_app/build/app/outputs/flutter-apk/app-debug.apk
